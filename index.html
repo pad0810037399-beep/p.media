@@ -83,7 +83,6 @@
             </div>
 
             <hr style="border:0.1px solid #333; margin:20px 0;">
-            <button class="btn btn-white" onclick="loginWithGoogle()">Login with Google</button>
             <button class="btn btn-grey" id="btn-logout" onclick="logout()">ออกจากระบบ</button>
         </div>
     </section>
@@ -178,21 +177,6 @@
             const cred = await auth.signInWithEmailAndPassword(email, pass);
             await db.collection('users').doc(cred.user.uid).set(
                 { lastLogin: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
-            showPage('home');
-        } catch (e) {
-            alert(friendlyError(e));
-        }
-    }
-
-    async function loginWithGoogle() {
-        try {
-            const cred = await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
-            await db.collection('users').doc(cred.user.uid).set({
-                name: cred.user.displayName || '',
-                email: cred.user.email || '',
-                createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-                lastLogin: firebase.firestore.FieldValue.serverTimestamp()
-            }, { merge: true });
             showPage('home');
         } catch (e) {
             alert(friendlyError(e));
