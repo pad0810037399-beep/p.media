@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Phat Social - Public Portal</title>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
     <style>
         :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --green: #238636; --blue: #58a6ff; --border: #30363d; }
         body { font-family: sans-serif; background: var(--bg); color: var(--text); margin: 0; padding-bottom: 60px; }
@@ -37,9 +36,9 @@
 <nav>
     <strong onclick="showPage('home')" style="cursor:pointer;">PHAT SOCIAL</strong>
     <div class="nav-right">
-        <span id="nav-user" class="muted" onclick="showPage('auth')"></span>
-        <span id="nav-chat" onclick="showChat('open')" title="แชท">💬</span>
-        <span id="nav-admin" onclick="showPage('setting')" title="แอดมิน">⚙️</span>
+        <span id="nav-user" class="muted" onclick="showPage('auth')">เข้าสู่ระบบ</span>
+        <span onclick="showChat('open')" title="แชท">💬</span>
+        <span onclick="showPage('setting')" title="แอดมิน">⚙️</span>
     </div>
 </nav>
 
@@ -72,17 +71,17 @@
                 <button class="btn btn-grey" onclick="switchAuthTab('signup')">สมัครสมาชิก</button>
             </div>
             <div id="form-login">
-                <input type="email" id="l-email" placeholder="อีเมล" autocomplete="email">
+                <input type="text" id="l-contact" placeholder="อีเมลหรือเบอร์โทร" autocomplete="username">
                 <input type="password" id="l-pass" placeholder="รหัสผ่าน" autocomplete="current-password">
                 <button class="btn btn-green" onclick="login()">เข้าสู่ระบบ</button>
             </div>
             <div id="form-signup" class="hidden">
-                <input type="text" id="s-user" placeholder="ชื่อผู้ใช้ (a-z 0-9 _ 3–20 ตัว)" autocomplete="username">
-                <input type="email" id="s-email" placeholder="อีเมล" autocomplete="email">
+                <input type="text" id="s-name" placeholder="ชื่อ" autocomplete="nickname">
+                <input type="text" id="s-contact" placeholder="อีเมลหรือเบอร์โทร" autocomplete="email">
                 <input type="password" id="s-pass" placeholder="รหัสผ่าน (อย่างน้อย 6 ตัว)" autocomplete="new-password">
                 <button class="btn btn-green" onclick="signup()">สมัครสมาชิก</button>
             </div>
-            <button class="btn btn-grey" id="btn-logout" onclick="logout()">ออกจากระบบ</button>
+            <button class="btn btn-grey hidden" id="btn-logout" onclick="logout()">ออกจากระบบ</button>
         </div>
     </section>
 
@@ -95,7 +94,7 @@
         </div>
 
         <div id="chat-open" class="box">
-            <p class="muted">ทุกคนที่ล็อกอินแล้วเห็นข้อความในห้องนี้</p>
+            <p class="muted">ทุกคนที่เข้าสู่ระบบในเครื่องนี้เห็นข้อความในห้องนี้</p>
             <div id="open-list" class="msg-list"></div>
             <textarea id="open-input" rows="2" placeholder="พิมพ์ข้อความ..."></textarea>
             <button class="btn btn-green" onclick="sendOpen()">ส่ง</button>
@@ -103,8 +102,8 @@
 
         <div id="chat-dm" class="hidden">
             <div class="box">
-                <h4 style="margin:0 0 8px;">เพิ่มเพื่อนด้วยชื่อผู้ใช้</h4>
-                <input type="text" id="f-user" placeholder="ชื่อผู้ใช้ที่ต้องการติดตาม">
+                <h4 style="margin:0 0 8px;">ติดตามผู้ใช้ด้วยอีเมลหรือเบอร์</h4>
+                <input type="text" id="f-contact" placeholder="อีเมลหรือเบอร์โทรของเพื่อน">
                 <button class="btn btn-blue" onclick="addFriend()">ส่งคำขอติดตาม</button>
             </div>
             <div class="box">
@@ -134,7 +133,7 @@
     <section id="page-admin" class="hidden">
         <div class="box">
             <h3>👥 รายชื่อสมาชิก</h3>
-            <p class="muted">แสดงชื่อผู้ใช้ อีเมล และวันที่สมัคร ไม่มีรหัสผ่านและไม่มีข้อความแชท</p>
+            <p class="muted">แสดงชื่อ อีเมลหรือเบอร์ และวันที่ ไม่มีรหัสผ่าน<br>ข้อมูลอยู่ในเบราว์เซอร์นี้เท่านั้น</p>
             <div id="admin-area"></div>
             <button class="btn btn-grey" onclick="showPage('home')">กลับหน้าหลัก</button>
         </div>
@@ -142,33 +141,50 @@
 </div>
 
 <script>
-    // ===== ตั้งค่า Supabase: แทนค่าด้านล่างด้วย Project URL และ anon key ของโปรเจกต์ =====
-    const SUPABASE_URL = "PASTE_SUPABASE_URL_HERE";
-    const SUPABASE_ANON_KEY = "PASTE_ANON_KEY_HERE";
-    // =====================================================================================
-
     const ADMIN_KEY = "1412";
-    const SETUP_MSG = "ยังไม่ได้ตั้งค่า Supabase กรุณาใส่ Project URL และ anon key ในโค้ด";
-    const configured = !SUPABASE_URL.includes("PASTE") && !SUPABASE_ANON_KEY.includes("PASTE");
+    const K_USERS = "pm_users", K_FOLLOWS = "pm_follows", K_OPEN = "pm_open", K_DM = "pm_dm", K_SESSION = "pm_session";
 
-    // เก็บ session ไว้ในคุกกี้ เพื่อให้ยังล็อกอินอยู่หลังปิดเว็บ
-    const cookieStorage = {
-        getItem: k => { const m = document.cookie.match(new RegExp('(?:^|; )' + encodeURIComponent(k) + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : null; },
-        setItem: (k, v) => { document.cookie = `${encodeURIComponent(k)}=${encodeURIComponent(v)}; max-age=2592000; path=/; SameSite=Lax; Secure`; },
-        removeItem: k => { document.cookie = `${encodeURIComponent(k)}=; max-age=0; path=/; SameSite=Lax; Secure`; }
-    };
-
-    const sb = configured
-        ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storage: cookieStorage, persistSession: true, autoRefreshToken: true } })
-        : null;
-
-    let me = null;          // { id, username }
-    let dmPeer = null;      // { id, name }
-    let nameMap = {};       // id -> username
+    let me = null;       // user object ที่ล็อกอินอยู่
+    let dmPeer = null;   // id ของเพื่อนที่กำลังคุยด้วย
     let pollTimer = null;
 
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const isHttpUrl = u => /^https?:\/\//i.test(u || '');
+
+    // ---------- ที่เก็บข้อมูล (localStorage) และคุกกี้ session ----------
+    const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch (e) { return fallback; } };
+    const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { alert("บันทึกข้อมูลไม่ได้"); } };
+
+    function setSession(id) { document.cookie = `${K_SESSION}=${encodeURIComponent(id)}; max-age=2592000; path=/; SameSite=Lax`; }
+    function clearSession() { document.cookie = `${K_SESSION}=; max-age=0; path=/; SameSite=Lax`; }
+    function getSessionId() {
+        const m = document.cookie.match(new RegExp('(?:^|; )' + K_SESSION + '=([^;]*)'));
+        return m ? decodeURIComponent(m[1]) : null;
+    }
+
+    async function sha256(text) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+        return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    // อีเมลหรือเบอร์โทรไทย (0XXXXXXXXX)
+    function normalizeContact(raw) {
+        const v = raw.trim().replace(/[\s-]/g, '');
+        if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return v.toLowerCase();
+        if (/^0\d{8,9}$/.test(v)) return v;
+        return null;
+    }
+
+    function restoreSession() {
+        const id = getSessionId();
+        me = id ? load(K_USERS, []).find(u => u.id === id) || null : null;
+        updateNav();
+    }
+
+    function updateNav() {
+        document.getElementById('nav-user').textContent = me ? me.name : 'เข้าสู่ระบบ';
+        document.getElementById('btn-logout').classList.toggle('hidden', !me);
+    }
 
     function showPage(id) {
         document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
@@ -176,93 +192,79 @@
         if (id !== 'chat') stopPoll();
     }
 
-    function startPoll(fn) { stopPoll(); pollTimer = setInterval(fn, 4000); }
-    function stopPoll() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
-
     function switchAuthTab(tab) {
         document.getElementById('form-login').classList.toggle('hidden', tab !== 'login');
         document.getElementById('form-signup').classList.toggle('hidden', tab !== 'signup');
     }
 
     // ---------- บัญชี ----------
-    async function refreshMe() {
-        if (!sb) return;
-        const { data: { session } } = await sb.auth.getSession();
-        if (!session) { me = null; }
-        else {
-            const { data } = await sb.from('profiles').select('id,username').eq('id', session.user.id).maybeSingle();
-            me = data;
-        }
-        updateNav();
-    }
-
-    function updateNav() {
-        if (configured) document.getElementById('nav-user').textContent = me ? '@' + me.username : 'เข้าสู่ระบบ';
-        document.getElementById('btn-logout').classList.toggle('hidden', !me);
-    }
-
     async function signup() {
-        if (!configured) return alert(SETUP_MSG);
-        const username = document.getElementById('s-user').value.trim().toLowerCase();
-        const email = document.getElementById('s-email').value.trim();
+        const name = document.getElementById('s-name').value.trim();
+        const contact = normalizeContact(document.getElementById('s-contact').value);
         const pass = document.getElementById('s-pass').value;
-        if (!/^[a-z0-9_]{3,20}$/.test(username)) return alert("ชื่อผู้ใช้ใช้ได้เฉพาะ a-z 0-9 และ _ (3–20 ตัว)");
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return alert("อีเมลไม่ถูกต้อง");
+        if (!name) return alert("กรุณาใส่ชื่อ");
+        if (!contact) return alert("กรุณาใส่อีเมลหรือเบอร์โทรให้ถูกต้อง");
         if (pass.length < 6) return alert("รหัสผ่านอย่างน้อย 6 ตัว");
 
-        const taken = await sb.from('profiles').select('id').eq('username', username).maybeSingle();
-        if (taken.data) return alert("ชื่อผู้ใช้นี้ถูกใช้แล้ว");
+        const users = load(K_USERS, []);
+        if (users.some(u => u.contact === contact)) return alert("อีเมลหรือเบอร์นี้ถูกใช้แล้ว");
 
-        const { data, error } = await sb.auth.signUp({ email, password: pass });
-        if (error) return alert(error.message);
-        if (!data.session) return alert("ต้องปิด Confirm email ใน Supabase ก่อน (Authentication → Sign In / Providers → Email)");
-
-        const uid = data.user.id;
-        const p = await sb.from('profiles').insert({ id: uid, username });
-        if (p.error) return alert("สร้างโปรไฟล์ไม่สำเร็จ: " + p.error.message);
-        await sb.from('accounts').insert({ id: uid, email });
-        await refreshMe();
+        const user = {
+            id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+            name, contact, hash: await sha256(pass),
+            createdAt: new Date().toLocaleString(), lastLogin: new Date().toLocaleString()
+        };
+        users.push(user);
+        store(K_USERS, users);
+        setSession(user.id);
+        me = user;
+        updateNav();
         alert("สมัครสมาชิกสำเร็จ");
         showPage('home');
     }
 
     async function login() {
-        if (!configured) return alert(SETUP_MSG);
-        const email = document.getElementById('l-email').value.trim();
-        const password = document.getElementById('l-pass').value;
-        if (!email || !password) return alert("กรุณาใส่อีเมลและรหัสผ่าน");
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) return alert("อีเมลหรือรหัสผ่านไม่ถูกต้อง");
-        await refreshMe();
+        const contact = normalizeContact(document.getElementById('l-contact').value);
+        const pass = document.getElementById('l-pass').value;
+        if (!contact || !pass) return alert("กรุณาใส่อีเมลหรือเบอร์โทร และรหัสผ่าน");
+        const hash = await sha256(pass);
+        const users = load(K_USERS, []);
+        const user = users.find(u => u.contact === contact && u.hash === hash);
+        if (!user) return alert("อีเมลหรือเบอร์โทร หรือรหัสผ่านไม่ถูกต้อง");
+        user.lastLogin = new Date().toLocaleString();
+        store(K_USERS, users);
+        setSession(user.id);
+        me = user;
+        updateNav();
         showPage('home');
     }
 
-    async function logout() {
-        if (sb) await sb.auth.signOut();
+    function logout() {
+        clearSession();
         me = null; dmPeer = null;
         updateNav();
         alert("ออกจากระบบแล้ว");
         showPage('home');
     }
 
-    // ---------- โพสต์ (เก็บในเบราว์เซอร์) ----------
+    // ---------- โพสต์ ----------
     function createPublicPost() {
-        const name = document.getElementById('p-name').value.trim() || (me ? me.username : "ไม่ระบุชื่อ");
+        const name = document.getElementById('p-name').value.trim() || (me ? me.name : "ไม่ระบุชื่อ");
         const title = document.getElementById('p-title').value.trim();
         const content = document.getElementById('p-content').value.trim();
         const media = document.getElementById('p-media').value.trim();
         const type = document.getElementById('p-type').value;
         if (!(title && content)) return alert("กรุณาใส่หัวข้อและเนื้อหา");
-        const posts = JSON.parse(localStorage.getItem('public_posts') || "[]");
+        const posts = load('public_posts', []);
         posts.unshift({ name, title, content, media, type, time: new Date().toLocaleString() });
-        localStorage.setItem('public_posts', JSON.stringify(posts));
+        store('public_posts', posts);
         alert("โพสต์สำเร็จแล้ว!");
         renderFeed();
         showPage('home');
     }
 
     function renderFeed() {
-        const posts = JSON.parse(localStorage.getItem('public_posts') || "[]");
+        const posts = load('public_posts', []);
         document.getElementById('feed-area').innerHTML = posts.map(p => {
             let mediaHTML = "";
             if (p.media && isHttpUrl(p.media)) {
@@ -293,153 +295,130 @@
         document.getElementById('tab-open').className = 'btn ' + (tab === 'open' ? 'btn-blue' : 'btn-grey');
         document.getElementById('tab-dm').className = 'btn ' + (tab === 'dm' ? 'btn-blue' : 'btn-grey');
         stopPoll();
-        if (tab === 'open') { loadOpen(); startPoll(loadOpen); }
-        else { loadFriends(); startPoll(() => { loadFriends(); if (dmPeer) loadDM(); }); }
+        if (tab === 'open') { renderOpen(); pollTimer = setInterval(renderOpen, 2000); }
+        else { renderFriends(); pollTimer = setInterval(() => { renderFriends(); if (dmPeer) renderDM(); }, 2000); }
     }
 
-    function renderBubbles(el, rows) {
-        el.innerHTML = rows.map(r => {
+    function stopPoll() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
+
+    function bubbles(rows, nameOf) {
+        return rows.map(r => {
             const mine = r.sender === me.id;
-            const who = mine ? '@' + me.username : '@' + (nameMap[r.sender] || '?');
             return `<div class="msg ${mine ? 'me' : ''}">
-                <div class="msg-meta">${esc(who)} · ${esc(new Date(r.created_at).toLocaleString())}</div>
+                <div class="msg-meta">${esc(nameOf(r.sender))} · ${esc(r.time)}</div>
                 <div>${esc(r.body)}</div></div>`;
         }).join('') || '<p class="muted">ยังไม่มีข้อความ</p>';
-        el.scrollTop = el.scrollHeight;
     }
 
-    async function loadOpen() {
-        if (!me) return;
-        const { data, error } = await sb.from('open_messages').select('id,sender,body,created_at')
-            .order('created_at', { ascending: false }).limit(100);
-        if (error) return;
-        await loadNames([...new Set(data.map(r => r.sender))]);
-        renderBubbles(document.getElementById('open-list'), data.reverse());
+    const userName = id => { const u = load(K_USERS, []).find(x => x.id === id); return u ? u.name : '?'; };
+
+    function renderOpen() {
+        const list = document.getElementById('open-list');
+        const rows = load(K_OPEN, []).slice(-100);
+        list.innerHTML = bubbles(rows, userName);
+        list.scrollTop = list.scrollHeight;
     }
 
-    async function sendOpen() {
+    function sendOpen() {
         const input = document.getElementById('open-input');
         const body = input.value.trim();
         if (!body || !me) return;
-        const { error } = await sb.from('open_messages').insert({ sender: me.id, body });
-        if (error) return alert("ส่งไม่สำเร็จ: " + error.message);
+        const rows = load(K_OPEN, []);
+        rows.push({ sender: me.id, body, time: new Date().toLocaleString() });
+        store(K_OPEN, rows);
         input.value = '';
-        loadOpen();
+        renderOpen();
     }
 
-    async function loadNames(ids) {
-        const missing = ids.filter(id => !(id in nameMap));
-        if (!missing.length) return;
-        const { data } = await sb.from('profiles').select('id,username').in('id', missing);
-        (data || []).forEach(p => nameMap[p.id] = p.username);
-    }
-
-    async function loadFriends() {
-        if (!me) return;
-        const { data: rows, error } = await sb.from('follows').select('follower,followee,status')
-            .or(`follower.eq.${me.id},followee.eq.${me.id}`);
-        if (error) return;
-        const others = rows.map(r => r.follower === me.id ? r.followee : r.follower);
-        await loadNames([...new Set([me.id, ...others])]);
-        nameMap[me.id] = me.username;
-
-        const accepted = rows.filter(r => r.status === 'accepted');
-        const incoming = rows.filter(r => r.status === 'pending' && r.followee === me.id);
-        const outgoing = rows.filter(r => r.status === 'pending' && r.follower === me.id);
-
-        const other = r => r.follower === me.id ? r.followee : r.follower;
-        document.getElementById('friends').innerHTML = accepted.map(r => {
-            const id = other(r), name = nameMap[id] || '?';
-            return `<div class="row"><span>@${esc(name)}</span>
-                <button class="btn btn-small btn-blue" onclick="openDM('${id}','${esc(name)}')">แชท</button></div>`;
-        }).join('') || '<p class="muted">ยังไม่มีเพื่อน ส่งคำขอติดตามด้านบนก่อน</p>';
-
-        document.getElementById('incoming').innerHTML = incoming.map(r => {
-            const id = r.follower, name = nameMap[id] || '?';
-            return `<div class="row"><span>@${esc(name)} ขอติดตาม</span>
-                <button class="btn btn-small btn-green" onclick="acceptReq('${id}')">ยอมรับ</button></div>`;
-        }).join('');
-
-        document.getElementById('outgoing').innerHTML = outgoing.map(r =>
-            `<p class="muted">รอการตอบรับจาก @${esc(nameMap[r.followee] || '?')}</p>`).join('');
-    }
-
-    async function addFriend() {
-        const username = document.getElementById('f-user').value.trim().toLowerCase();
-        if (!username) return alert("กรุณาใส่ชื่อผู้ใช้");
-        const { data: target } = await sb.from('profiles').select('id,username').eq('username', username).maybeSingle();
-        if (!target) return alert("ไม่พบผู้ใช้นี้");
+    // ความสัมพันธ์ติดตาม: [{follower, followee, status: 'pending' | 'accepted'}]
+    function addFriend() {
+        const contact = normalizeContact(document.getElementById('f-contact').value);
+        if (!contact) return alert("กรุณาใส่อีเมลหรือเบอร์โทรให้ถูกต้อง");
+        const target = load(K_USERS, []).find(u => u.contact === contact);
+        if (!target) return alert("ไม่พบผู้ใช้นี้ในเครื่องนี้");
         if (target.id === me.id) return alert("ติดตามตัวเองไม่ได้");
-        const { error } = await sb.from('follows').insert({ follower: me.id, followee: target.id });
-        if (error) return alert(error.code === '23505' ? "ส่งคำขอไปแล้ว" : "ส่งไม่สำเร็จ: " + error.message);
-        document.getElementById('f-user').value = '';
+        const follows = load(K_FOLLOWS, []);
+        if (follows.some(f => (f.follower === me.id && f.followee === target.id) || (f.follower === target.id && f.followee === me.id)))
+            return alert("มีความสัมพันธ์นี้อยู่แล้ว");
+        follows.push({ follower: me.id, followee: target.id, status: 'pending' });
+        store(K_FOLLOWS, follows);
+        document.getElementById('f-contact').value = '';
         alert("ส่งคำขอติดตามแล้ว");
-        loadFriends();
+        renderFriends();
     }
 
-    async function acceptReq(otherId) {
-        await sb.from('follows').update({ status: 'accepted' }).eq('follower', otherId).eq('followee', me.id);
-        loadFriends();
+    function acceptReq(otherId) {
+        const follows = load(K_FOLLOWS, []);
+        const f = follows.find(x => x.follower === otherId && x.followee === me.id);
+        if (f) f.status = 'accepted';
+        store(K_FOLLOWS, follows);
+        renderFriends();
     }
 
-    function openDM(id, name) {
-        dmPeer = { id, name };
-        nameMap[id] = name;
-        document.getElementById('dm-title').textContent = '💬 @' + name;
+    function renderFriends() {
+        if (!me) return;
+        const follows = load(K_FOLLOWS, []).filter(f => f.follower === me.id || f.followee === me.id);
+        const other = f => f.follower === me.id ? f.followee : f.follower;
+
+        document.getElementById('friends').innerHTML = follows.filter(f => f.status === 'accepted').map(f => {
+            const id = other(f), name = userName(id);
+            return `<div class="row"><span>${esc(name)}</span>
+                <button class="btn btn-small btn-blue" onclick="openDM('${id}')">แชท</button></div>`;
+        }).join('') || '<p class="muted">ยังไม่มีเพื่อน</p>';
+
+        document.getElementById('incoming').innerHTML = follows.filter(f => f.status === 'pending' && f.followee === me.id).map(f =>
+            `<div class="row"><span>${esc(userName(f.follower))} ขอติดตาม</span>
+                <button class="btn btn-small btn-green" onclick="acceptReq('${f.follower}')">ยอมรับ</button></div>`).join('');
+
+        document.getElementById('outgoing').innerHTML = follows.filter(f => f.status === 'pending' && f.follower === me.id).map(f =>
+            `<p class="muted">รอการตอบรับจาก ${esc(userName(f.followee))}</p>`).join('');
+    }
+
+    function openDM(id) {
+        dmPeer = id;
+        document.getElementById('dm-title').textContent = '💬 ' + userName(id);
         document.getElementById('dm-conv').classList.remove('hidden');
-        loadDM();
+        renderDM();
         document.getElementById('dm-conv').scrollIntoView({ behavior: 'smooth' });
     }
 
-    async function loadDM() {
+    function renderDM() {
         if (!dmPeer || !me) return;
-        const { data, error } = await sb.from('dm_messages').select('id,sender,recipient,body,created_at')
-            .or(`and(sender.eq.${me.id},recipient.eq.${dmPeer.id}),and(sender.eq.${dmPeer.id},recipient.eq.${me.id})`)
-            .order('created_at', { ascending: true }).limit(200);
-        if (error) return;
-        renderBubbles(document.getElementById('dm-list'), data);
+        const rows = load(K_DM, []).filter(r =>
+            (r.sender === me.id && r.recipient === dmPeer) || (r.sender === dmPeer && r.recipient === me.id));
+        const list = document.getElementById('dm-list');
+        list.innerHTML = bubbles(rows.slice(-200), userName);
+        list.scrollTop = list.scrollHeight;
     }
 
-    async function sendDM() {
+    function sendDM() {
         const input = document.getElementById('dm-input');
         const body = input.value.trim();
-        if (!body || !dmPeer) return;
-        const { error } = await sb.from('dm_messages').insert({ sender: me.id, recipient: dmPeer.id, body });
-        if (error) return alert("ส่งไม่สำเร็จ: ต้องติดตามกันและได้รับการตอบรับก่อน");
+        if (!body || !dmPeer || !me) return;
+        const ok = load(K_FOLLOWS, []).some(f => f.status === 'accepted' &&
+            ((f.follower === me.id && f.followee === dmPeer) || (f.follower === dmPeer && f.followee === me.id)));
+        if (!ok) return alert("ต้องติดตามกันและได้รับการตอบรับก่อนจึงจะส่ง DM ได้");
+        const rows = load(K_DM, []);
+        rows.push({ sender: me.id, recipient: dmPeer, body, time: new Date().toLocaleString() });
+        store(K_DM, rows);
         input.value = '';
-        loadDM();
+        renderDM();
     }
 
     // ---------- แอดมิน ----------
-    async function openAdmin() {
-        if (!configured) return alert(SETUP_MSG);
+    function openAdmin() {
         if (document.getElementById('admin-key').value !== ADMIN_KEY) return alert("รหัสไม่ถูกต้อง");
-        if (!me) return alert("ต้องเข้าสู่ระบบด้วยบัญชีแอดมินก่อน");
-        const { data: isAdmin } = await sb.from('admins').select('id').eq('id', me.id).maybeSingle();
-        if (!isAdmin) return alert("บัญชีนี้ไม่ใช่แอดมิน");
-
-        const [{ data: accs }, { data: profs }] = await Promise.all([
-            sb.from('accounts').select('id,email'),
-            sb.from('profiles').select('id,username,created_at').order('created_at', { ascending: false })
-        ]);
-        const emailOf = Object.fromEntries((accs || []).map(a => [a.id, a.email]));
-        const rows = (profs || []).map(p =>
-            `<tr><td>${esc(p.username)}</td><td>${esc(emailOf[p.id] || '-')}</td><td>${esc(new Date(p.created_at).toLocaleString())}</td></tr>`).join('');
-        document.getElementById('admin-area').innerHTML = rows
-            ? `<p class="muted">ทั้งหมด ${profs.length} คน</p>
-               <table><tr><th>ชื่อผู้ใช้</th><th>อีเมล</th><th>สมัครเมื่อ</th></tr>${rows}</table>`
+        const users = load(K_USERS, []);
+        document.getElementById('admin-area').innerHTML = users.length
+            ? `<p class="muted">ทั้งหมด ${users.length} คน</p>
+               <table><tr><th>ชื่อ</th><th>อีเมล/เบอร์</th><th>สมัครเมื่อ</th><th>ล็อกอินล่าสุด</th></tr>
+               ${users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.contact)}</td><td>${esc(u.createdAt)}</td><td>${esc(u.lastLogin)}</td></tr>`).join('')}
+               </table>`
             : "ยังไม่มีสมาชิก";
         showPage('admin');
     }
 
-    window.onload = async () => {
-        renderFeed();
-        if (!configured) {
-            // ยังไม่ตั้งค่า Supabase: ซ่อนปุ่มสมัคร/ล็อกอินและแชท ไม่แสดงข้อความแจ้งเตือน
-            ['nav-user', 'nav-chat', 'nav-admin'].forEach(id => document.getElementById(id).classList.add('hidden'));
-        }
-        await refreshMe();
-    };
+    window.onload = () => { renderFeed(); restoreSession(); };
 </script>
 </body>
 </html>
