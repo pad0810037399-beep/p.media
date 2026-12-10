@@ -38,8 +38,8 @@
     <strong onclick="showPage('home')" style="cursor:pointer;">PHAT SOCIAL</strong>
     <div class="nav-right">
         <span id="nav-user" class="muted" onclick="showPage('auth')"></span>
-        <span onclick="showChat('open')" title="แชท">💬</span>
-        <span onclick="showPage('setting')" title="แอดมิน">⚙️</span>
+        <span id="nav-chat" onclick="showChat('open')" title="แชท">💬</span>
+        <span id="nav-admin" onclick="showPage('setting')" title="แอดมิน">⚙️</span>
     </div>
 </nav>
 
@@ -197,7 +197,7 @@
     }
 
     function updateNav() {
-        document.getElementById('nav-user').textContent = me ? '@' + me.username : 'เข้าสู่ระบบ';
+        if (configured) document.getElementById('nav-user').textContent = me ? '@' + me.username : 'เข้าสู่ระบบ';
         document.getElementById('btn-logout').classList.toggle('hidden', !me);
     }
 
@@ -434,7 +434,10 @@
 
     window.onload = async () => {
         renderFeed();
-        if (!configured) document.getElementById('nav-user').textContent = 'ยังไม่ตั้งค่า Supabase';
+        if (!configured) {
+            // ยังไม่ตั้งค่า Supabase: ซ่อนปุ่มสมัคร/ล็อกอินและแชท ไม่แสดงข้อความแจ้งเตือน
+            ['nav-user', 'nav-chat', 'nav-admin'].forEach(id => document.getElementById(id).classList.add('hidden'));
+        }
         await refreshMe();
     };
 </script>
