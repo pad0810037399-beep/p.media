@@ -7,7 +7,8 @@
     <style>
         :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --green: #238636; --blue: #58a6ff; }
         body { font-family: sans-serif; background: var(--bg); color: var(--text); margin: 0; padding-bottom: 60px; }
-        nav { background: var(--card); padding: 15px; border-bottom: 1px solid #30363d; position: sticky; top: 0; z-index: 100; }
+        nav { background: var(--card); padding: 15px; border-bottom: 1px solid #30363d; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; }
+        .nav-right span { cursor: pointer; margin-left: 12px; }
         .container { max-width: 500px; margin: auto; padding: 15px; }
         .box { background: var(--card); padding: 15px; border-radius: 12px; border: 1px solid #30363d; margin-bottom: 15px; }
         input, textarea, select { width: 100%; padding: 10px; margin: 5px 0; background: var(--bg); border: 1px solid #30363d; color: white; border-radius: 6px; box-sizing: border-box; }
@@ -17,12 +18,21 @@
         .btn-grey { background: #444; color: white; }
         .hidden { display: none; }
         .media-content { width: 100%; border-radius: 8px; margin-top: 10px; }
+        .muted { color: #8b949e; font-size: 12px; }
+        .tabs { display: flex; gap: 8px; }
+        .tabs button { flex: 1; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { text-align: left; padding: 6px; border-bottom: 1px solid #30363d; word-break: break-all; }
     </style>
 </head>
 <body>
 
 <nav>
     <strong onclick="showPage('home')" style="cursor:pointer;">PHAT SOCIAL</strong>
+    <div class="nav-right">
+        <span id="nav-user" class="muted" onclick="showPage('auth')"></span>
+        <span onclick="showPage('setting')">⚙️</span>
+    </div>
 </nav>
 
 <div class="container">
@@ -46,9 +56,54 @@
             <button class="btn btn-grey" onclick="showPage('home')">ยกเลิก</button>
         </div>
     </section>
+
+    <section id="page-auth" class="hidden">
+        <div class="box">
+            <div class="tabs">
+                <button class="btn btn-blue" onclick="switchAuthTab('login')">เข้าสู่ระบบ</button>
+                <button class="btn btn-grey" onclick="switchAuthTab('signup')">สมัครสมาชิก</button>
+            </div>
+
+            <div id="form-login">
+                <input type="text" id="l-contact" placeholder="อีเมลหรือเบอร์โทร" autocomplete="username">
+                <input type="password" id="l-pass" placeholder="รหัสผ่าน" autocomplete="current-password">
+                <button class="btn btn-green" onclick="login()">เข้าสู่ระบบ</button>
+            </div>
+
+            <div id="form-signup" class="hidden">
+                <input type="text" id="s-name" placeholder="ชื่อ" autocomplete="nickname">
+                <input type="text" id="s-contact" placeholder="อีเมลหรือเบอร์โทร" autocomplete="email">
+                <input type="password" id="s-pass" placeholder="รหัสผ่าน (อย่างน้อย 6 ตัว)" autocomplete="new-password">
+                <button class="btn btn-green" onclick="signup()">สมัครสมาชิก</button>
+            </div>
+
+            <button class="btn btn-grey" id="btn-logout" onclick="logout()">ออกจากระบบ</button>
+        </div>
+    </section>
+
+    <section id="page-setting" class="hidden">
+        <div class="box">
+            <h3>⚙️ สำหรับแอดมินพัด</h3>
+            <input type="password" id="admin-key" placeholder="รหัสยืนยันแอดมิน">
+            <button class="btn btn-green" onclick="openAdmin()">เข้าโหมดแอดมิน</button>
+        </div>
+    </section>
+
+    <section id="page-admin" class="hidden">
+        <div class="box">
+            <h3>👥 รายชื่อสมาชิก</h3>
+            <p class="muted">แสดงเฉพาะชื่อ อีเมล/เบอร์ และวันที่ ไม่มีรหัสผ่าน<br>บันทึกไว้ในเบราว์เซอร์นี้เท่านั้น</p>
+            <div id="admin-area"></div>
+            <button class="btn btn-grey" onclick="showPage('home')">กลับหน้าหลัก</button>
+        </div>
+    </section>
 </div>
 
 <script>
+    const ADMIN_KEY = "1412";
+    const USERS_KEY = "pm_users";
+    const SESSION_COOKIE = "pm_session";
+
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const isHttpUrl = u => /^https?:\/\//i.test(u || '');
 
@@ -57,8 +112,107 @@
         document.getElementById('page-' + id).classList.remove('hidden');
     }
 
+    function switchAuthTab(tab) {
+        document.getElementById('form-login').classList.toggle('hidden', tab !== 'login');
+        document.getElementById('form-signup').classList.toggle('hidden', tab !== 'signup');
+    }
+
+    // ---------- ที่เก็บผู้ใช้ (อยู่ในเบราว์เซอร์นี้) ----------
+    function getUsers() {
+        try { return JSON.parse(localStorage.getItem(USERS_KEY) || "[]"); } catch (e) { return []; }
+    }
+    function saveUsers(users) {
+        try { localStorage.setItem(USERS_KEY, JSON.stringify(users)); } catch (e) { alert("บันทึกข้อมูลไม่ได้ กรุณาลองใหม่"); }
+    }
+
+    async function sha256(text) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+        return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    // อีเมลหรือเบอร์โทรไทย (0XXXXXXXXX) — คืนค่าที่ทำให้เป็นมาตรฐานแล้ว หรือ null ถ้าไม่ถูกต้อง
+    function normalizeContact(raw) {
+        const v = raw.trim().replace(/[\s-]/g, '');
+        if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return v.toLowerCase();
+        if (/^0\d{8,9}$/.test(v)) return v;
+        return null;
+    }
+
+    function setSession(id) {
+        document.cookie = `${SESSION_COOKIE}=${encodeURIComponent(id)}; max-age=2592000; path=/; SameSite=Lax`;
+    }
+    function getSessionId() {
+        const m = document.cookie.match(new RegExp('(?:^|; )' + SESSION_COOKIE + '=([^;]*)'));
+        return m ? decodeURIComponent(m[1]) : null;
+    }
+    function currentUser() {
+        const id = getSessionId();
+        return id ? getUsers().find(u => u.id === id) || null : null;
+    }
+
+    function updateNav() {
+        const user = currentUser();
+        document.getElementById('nav-user').textContent = user ? user.name : 'เข้าสู่ระบบ';
+        document.getElementById('btn-logout').classList.toggle('hidden', !user);
+    }
+
+    async function signup() {
+        const name = document.getElementById('s-name').value.trim();
+        const contactRaw = document.getElementById('s-contact').value;
+        const pass = document.getElementById('s-pass').value;
+        const contact = normalizeContact(contactRaw);
+
+        if (!name) return alert("กรุณาใส่ชื่อ");
+        if (!contact) return alert("กรุณาใส่อีเมลหรือเบอร์โทรให้ถูกต้อง");
+        if (pass.length < 6) return alert("รหัสผ่านต้องมีอย่างน้อย 6 ตัว");
+
+        const users = getUsers();
+        if (users.some(u => u.contact === contact)) return alert("อีเมลหรือเบอร์นี้ถูกใช้แล้ว");
+
+        const user = {
+            id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+            name,
+            contact,
+            hash: await sha256(pass),
+            createdAt: new Date().toLocaleString(),
+            lastLogin: new Date().toLocaleString()
+        };
+        users.push(user);
+        saveUsers(users);
+        setSession(user.id);
+        updateNav();
+        alert("สมัครสมาชิกสำเร็จ");
+        showPage('home');
+    }
+
+    async function login() {
+        const contact = normalizeContact(document.getElementById('l-contact').value);
+        const pass = document.getElementById('l-pass').value;
+        if (!contact || !pass) return alert("กรุณาใส่อีเมลหรือเบอร์โทร และรหัสผ่าน");
+
+        const hash = await sha256(pass);
+        const users = getUsers();
+        const user = users.find(u => u.contact === contact && u.hash === hash);
+        if (!user) return alert("อีเมลหรือเบอร์โทร หรือรหัสผ่านไม่ถูกต้อง");
+
+        user.lastLogin = new Date().toLocaleString();
+        saveUsers(users);
+        setSession(user.id);
+        updateNav();
+        showPage('home');
+    }
+
+    function logout() {
+        document.cookie = `${SESSION_COOKIE}=; max-age=0; path=/; SameSite=Lax`;
+        updateNav();
+        alert("ออกจากระบบแล้ว");
+        showPage('home');
+    }
+
+    // ---------- โพสต์ ----------
     function createPublicPost() {
-        const name = document.getElementById('p-name').value.trim() || "ไม่ระบุชื่อ";
+        const user = currentUser();
+        const name = document.getElementById('p-name').value.trim() || (user ? user.name : "ไม่ระบุชื่อ");
         const title = document.getElementById('p-title').value.trim();
         const content = document.getElementById('p-content').value.trim();
         const media = document.getElementById('p-media').value.trim();
@@ -91,14 +245,27 @@
             return `
                 <div class="box">
                     <h3 style="margin:0; color:var(--blue);">${esc(p.title)}</h3>
-                    <p style="font-size:12px; color:#8b949e;">โดย: ${esc(p.name)} | ${esc(p.time)}</p>
+                    <p class="muted">โดย: ${esc(p.name)} | ${esc(p.time)}</p>
                     <p>${esc(p.content)}</p>
                     ${mediaHTML}
                 </div>`;
         }).join('') || "ยังไม่มีใครโพสต์อะไรเลย...";
     }
 
-    window.onload = renderFeed;
+    // ---------- แอดมิน ----------
+    function openAdmin() {
+        if (document.getElementById('admin-key').value !== ADMIN_KEY) return alert("รหัสไม่ถูกต้อง");
+        const rows = getUsers().map(u =>
+            `<tr><td>${esc(u.name)}</td><td>${esc(u.contact)}</td><td>${esc(u.createdAt)}</td><td>${esc(u.lastLogin)}</td></tr>`
+        ).join('');
+        document.getElementById('admin-area').innerHTML = rows
+            ? `<p class="muted">ทั้งหมด ${getUsers().length} คน</p>
+               <table><tr><th>ชื่อ</th><th>อีเมล/เบอร์</th><th>สมัครเมื่อ</th><th>ล็อกอินล่าสุด</th></tr>${rows}</table>`
+            : "ยังไม่มีสมาชิกในเบราว์เซอร์นี้";
+        showPage('admin');
+    }
+
+    window.onload = () => { renderFeed(); updateNav(); };
 </script>
 </body>
 </html>
